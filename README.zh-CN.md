@@ -23,7 +23,7 @@ MCP 客户端 ──HTTP/JSON-RPC──▶ VaMMCP (BepInEx 插件, VaM 进程内
 > ⚠️ 本项目是**非官方**社区项目，与 Meshed VR / Virt-A-Mate / VaM Hub 无任何关联。
 > 请仅在你合法拥有的 VaM 副本上使用，并遵守 VaM 的 EULA 与 Hub 内容许可。
 
-## ✨ 功能一览（63 个工具）
+## ✨ 功能一览（65 个工具）
 
 | 分类 | 工具 |
 | --- | --- |
@@ -37,7 +37,7 @@ MCP 客户端 ──HTTP/JSON-RPC──▶ VaMMCP (BepInEx 插件, VaM 进程内
 | 姿态/表情 | `list_poses` `load_pose` `save_pose` `list_expressions` `set_expression` |
 | 骨骼控制 | `list_controls` `get_control` `set_control` `set_gaze` |
 | 通用参数（长尾全覆盖） | `list_atom_storables` `list_storable_params` `get_param` `set_param` `call_action` |
-| 相机 | `get_camera` `set_camera` `capture_view` |
+| 相机 | `get_ui_state` `set_ui_visibility` `get_camera` `set_camera` `capture_view` |
 | 模拟 | `set_simulation` `reset_simulation` |
 | Hub 社区资源 | `hub_browse` `hub_detail` `hub_download` |
 | 皮肤 | `set_skin_sss`（次表面反射 `_SubdermisColor`） |
@@ -137,9 +137,10 @@ src/
 │   ├── HttpServer.cs      # 最小 HTTP/1.1 server（Streamable HTTP 传输、Origin 校验、keep-alive）
 │   ├── McpServer.cs       # MCP 协议：initialize / tools/list / tools/call / resources
 │   ├── Tool.cs            # 工具定义（名称/描述/JSON Schema/处理器/超时）
-│   └── ToolRegistry.cs    # 63 个工具注册
+│   └── ToolRegistry.cs    # 65 个工具注册
 └── Api/
-    └── VaMApi.cs          # VaM 控制层（全部工具实现）
+    ├── VaMApi.cs          # VaM 控制层
+    └── FrameCapture.cs    # 帧截图与场景保存
 ```
 
 详见 [docs/DEVELOPMENT.zh-CN.md](docs/DEVELOPMENT.zh-CN.md)（构建约束、线程模型、VaM 的各种坑），

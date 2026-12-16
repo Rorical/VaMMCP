@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Capture the completed VaM frame so GPU skin and clothing appear in `capture_view`.
+- Save scenes with an automatic JPG thumbnail without opening the photo UI.
+  Pass `thumbnail=false` for JSON only.
+
+### Added
+- Inspect and control the desktop UI with `get_ui_state` and `set_ui_visibility`.
+  Use `hide_ui=true` to hide it for a single capture.
+
 ## [1.0.1] - 2026-08-21
 
 ### Changed

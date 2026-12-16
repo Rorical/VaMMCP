@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -18,20 +19,80 @@ namespace VaMMCP {
 			}
 		}
 
+		// Defer later calls until the frame has been captured and the HUD restored.
+		private Action cancelFrame;
+
+		public void CancelFrame() {
+			if (cancelFrame != null) cancelFrame();
+		}
+
 		public void Update() {
-			Queue<Action> drain;
-			lock (gate) {
-				if (queue.Count == 0) return;
-				drain = queue;
-				queue = new Queue<Action>();
-			}
-			while (drain.Count > 0) {
-				Action a = drain.Dequeue();
+			// A skipped render must not strand a hidden HUD.
+			CancelFrame();
+			int count;
+			lock (gate) count = queue.Count;
+			while (count-- > 0 && cancelFrame == null) {
+				Action action;
+				lock (gate) action = queue.Dequeue();
 				try {
-					a();
+					action();
 				} catch (Exception e) {
 					Log.Error("main-thread op failed: " + e);
 				}
+			}
+		}
+
+		private static IEnumerator EndOfFrame(Action complete) {
+			yield return new UnityEngine.WaitForEndOfFrame();
+			complete();
+		}
+
+		// Only the HTTP thread waits. Expired requests must not start delayed saves.
+		public T RunAtFrameEnd<T>(Func<Action> prepare, Func<T> capture) {
+			object sync = new object();
+			bool finished = false;
+			T result = default(T);
+			Exception error = null;
+			Enqueue(delegate {
+				lock (sync) if (finished) return;
+				Action restore = null;
+				Action abort = null;
+				Action<bool> finish = delegate(bool rendered) {
+					if (cancelFrame != abort) return;
+					cancelFrame = null;
+					lock (sync) {
+						try {
+							try {
+								if (!finished && rendered) result = capture();
+								else if (error == null) error = new ApiError("VaM skipped rendering. Restore its window and retry.");
+							} finally {
+								if (restore != null) restore();
+							}
+						} catch (Exception e) {
+							error = e;
+						} finally {
+							finished = true;
+							Monitor.PulseAll(sync);
+						}
+					}
+				};
+				abort = () => finish(false);
+				cancelFrame = abort;
+				try {
+					restore = prepare();
+					Plugin.instance.StartCoroutine(EndOfFrame(() => finish(true)));
+				} catch (Exception e) {
+					error = e;
+					abort();
+				}
+			});
+			lock (sync) {
+				if (!finished && !Monitor.Wait(sync, 30000) && !finished) {
+					finished = true;
+					throw new ApiError("timed out waiting for a rendered VaM frame");
+				}
+				if (error != null) throw error;
+				return result;
 			}
 		}
 

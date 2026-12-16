@@ -68,7 +68,8 @@ HTTP worker thread (TcpListener @127.0.0.1:9837)
 | Trap | What to do |
 | --- | --- |
 | net46 assemblies will not load | VaM is at the .NET 3.5 level, see above |
-| Overwriting a save silently does nothing | VaM asks for confirmation when a plugin overwrites an existing file, and nobody clicks it. `PrepareSavePath` deletes the old file through System.IO first |
+| Skin and clothing disappear from captures | VaM submits meshes in LateUpdate. Use `RunAtFrameEnd` to read the completed frame and restore the UI. |
+| Saving opens the thumbnail camera | Use `GetSaveJSON` with scene save callbacks. Stage the icon and scene before publishing, with rollback on failure. Presets still use `PrepareSavePath`. |
 | Presets do not carry full material parameters | `save_look` / `save_full_preset` store only a few skin storable parameters (that is how VaM's atom presets work). Re-apply skin parameters with `set_param` after moving a look; **scene saves are complete** |
 | `new_scene` has no lights | VaM's default scene relies on `3PointLightSetup`. An empty scene needs a light, and `GlobalLighting` (masterIntensity 0.1, ambient black by default) is **not saved with the scene** — set it after every load |
 | `add_clothing_item` cannot find DAZRuntimeCreator | The type is `MeshVR.DAZRuntimeCreator` (not in the global namespace), and on a freshly created person the component does not exist yet while the character loads — the tool polls for it |
