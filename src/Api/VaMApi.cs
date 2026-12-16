@@ -14,7 +14,7 @@ namespace VaMMCP.Api {
 	/// The VaM control layer. Every method must be called on the Unity main thread
 	/// (wrap with MainThreadDispatcher.Run), except AddAtom-style pollers.
 	/// </summary>
-	public class VaMApi {
+	public partial class VaMApi {
 		public readonly MainThreadDispatcher Mt;
 
 		public VaMApi(MainThreadDispatcher mt) {
@@ -23,7 +23,14 @@ namespace VaMMCP.Api {
 
 		// ===================== helpers =====================
 
-		private static SuperController SC { get { return SuperController.singleton; } }
+		private static SuperController SC {
+			get {
+				// BepInEx accepts requests while the VaM startup screen is still loading.
+				SuperController sc = SuperController.singleton;
+				if (sc == null) throw new ApiError("VaM is still starting");
+				return sc;
+			}
+		}
 
 		/// <summary>A float as a JSON number (see JSONRaw: SimpleJSON would quote it).</summary>
 		public static JSONNode F(float v) { return JSONRaw.Num(v); }
@@ -223,12 +230,13 @@ namespace VaMMCP.Api {
 		// ===================== scene =====================
 
 		public JSONNode Status() {
+			SuperController sc = SC;
 			JSONClass r = new JSONClass();
 			r["plugin"] = "VaMMCP";
 			r["version"] = Mcp.McpServer.ServerVersion;
 			// Application.version is the Unity player version ("1.0"); the VaM build number is
 			// what SuperController reports (and what it stamps into saved scenes).
-			try { r["vaMVersion"] = SC.GetVersion(); } catch { r["vaMVersion"] = "unknown"; }
+			try { r["vaMVersion"] = sc.GetVersion(); } catch { r["vaMVersion"] = "unknown"; }
 			try { r["vaMRoot"] = Application.dataPath + "/.."; } catch { }
 			int atoms = 0;
 			int persons = 0;
@@ -308,16 +316,6 @@ namespace VaMMCP.Api {
 				Log.Info("PrepareSavePath delete failed: " + e.Message);
 			}
 			return path;
-		}
-
-		public JSONNode SaveScene(JSONNode args) {
-			string path = S(args, "path");
-			if (path == "") path = "Saves/scene/VaMMCP_" + Timestamp() + ".json";
-			if (!path.EndsWith(".json")) path += ".json";
-			SC.Save(PrepareSavePath(path));
-			JSONClass r = new JSONClass();
-			r["saved"] = path;
-			return r;
 		}
 
 		// ===================== atoms =====================
@@ -1577,6 +1575,71 @@ namespace VaMMCP.Api {
 			return r;
 		}
 
+		// ===================== monitor UI =====================
+
+		private static bool MonitorVisible(SuperController sc) {
+			return sc.MonitorUI != null && sc.MonitorUI.gameObject.activeSelf;
+		}
+
+		public JSONNode GetUIState() {
+			SuperController sc = SC;
+			JSONClass r = new JSONClass();
+			r["available"] = JSONRaw.Bool(sc.MonitorUI != null && !sc.UIDisabled);
+			r["visible"] = JSONRaw.Bool(MonitorVisible(sc));
+			r["hud_visible"] = JSONRaw.Bool(sc.MainHUDVisible);
+			r["world_ui_active"] = JSONRaw.Bool(sc.worldUIActivated);
+			r["select_mode"] = sc.currentSelectMode.ToString();
+			r["loading"] = JSONRaw.Bool(sc.isLoading);
+			r["scene"] = sc.LoadedSceneName ?? "";
+			return r;
+		}
+
+		private static bool ReadFlag(JSONNode args, string name) {
+			bool value;
+			if (!bool.TryParse(S(args, name), out value))
+				throw new ApiError(name + " must be true or false");
+			return value;
+		}
+
+		private static void RequireMonitorUI(SuperController sc) {
+			if (sc.isLoading) throw new ApiError("wait for VaM to finish loading");
+			if (sc.MonitorUI == null || sc.UIDisabled) throw new ApiError("monitor UI unavailable or disabled");
+		}
+
+		private static void ApplyVisibility(SuperController sc, bool visible, bool? hud) {
+			if (visible == MonitorVisible(sc) && (!hud.HasValue || hud.Value == sc.MainHUDVisible)) return;
+			// VaM repositions the monitor camera horizontally when opening or closing the HUD.
+			// Keep the camera pose for both the render and the user's subsequent view.
+			Camera cam = sc.MonitorCenterCamera;
+			Vector3 position = cam != null ? cam.transform.position : Vector3.zero;
+			Quaternion rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
+			try {
+				// VaM remembers the last HUD state on hide. Never toggle on a repeated request.
+				if (visible != MonitorVisible(sc)) {
+					if (visible) sc.ShowMonitorUI();
+					else sc.HideMonitorUI();
+				}
+				if (visible && hud.HasValue && hud.Value != sc.MainHUDVisible) {
+					if (hud.Value) sc.ShowMainHUDMonitor();
+					else sc.HideMainHUD();
+				}
+			} finally {
+				if (cam != null) cam.transform.SetPositionAndRotation(position, rotation);
+			}
+			if (MonitorVisible(sc) != visible || (hud.HasValue && sc.MainHUDVisible != hud.Value))
+				throw new ApiError("VaM did not apply UI visibility. Check get_ui_state");
+		}
+
+		public JSONNode SetUIVisibility(JSONNode args) {
+			bool visible = ReadFlag(args, "visible");
+			bool? hud = Has(args, "hud_visible") ? ReadFlag(args, "hud_visible") : (bool?)null;
+			if (!visible && hud == true) throw new ApiError("hud_visible=true requires visible=true");
+			SuperController sc = SC;
+			RequireMonitorUI(sc);
+			ApplyVisibility(sc, visible, hud);
+			return GetUIState();
+		}
+
 		// ===================== camera =====================
 
 		private static Camera MonitorCamera() {
@@ -1604,55 +1667,6 @@ namespace VaMMCP.Api {
 
 		/// <summary>Largest PNG returned inline as base64 (bigger images stay on disk only).</summary>
 		private const int MaxInlineImageBytes = 4 * 1024 * 1024;
-
-		public JSONNode CaptureView(JSONNode args) {
-			Camera cam = MonitorCamera();
-			int w = (int)Num(args, "width", 1280);
-			int h = (int)Num(args, "height", 720);
-			if (w < 64 || h < 64) throw new ApiError("width/height too small");
-			if (w > 4096 || h > 4096) throw new ApiError("width/height too large (max 4096)");
-			bool returnImage = Bool(args, "return_image", false);
-			string path = S(args, "path");
-			if (path == "") path = "Saves/PluginData/vam-mcp/preview.png";
-			FileManagerSecure.CreateDirectory("Saves/PluginData/vam-mcp");
-
-			RenderTexture rt = new RenderTexture(w, h, 24);
-			RenderTexture oldTarget = cam.targetTexture;
-			RenderTexture oldActive = RenderTexture.active;
-			Texture2D tex = null;
-			string base64 = null;
-			int pngBytes = 0;
-			try {
-				cam.targetTexture = rt;
-				cam.Render();
-				RenderTexture.active = rt;
-				tex = new Texture2D(w, h, TextureFormat.RGB24, false);
-				tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-				tex.Apply();
-				byte[] bytes = tex.EncodeToPNG();
-				pngBytes = bytes.Length;
-				FileManagerSecure.WriteAllBytes(path, bytes);
-				if (returnImage && bytes.Length <= MaxInlineImageBytes) base64 = Convert.ToBase64String(bytes);
-			} finally {
-				cam.targetTexture = oldTarget;
-				RenderTexture.active = oldActive;
-				if (tex != null) UnityEngine.Object.Destroy(tex);
-				rt.Release();
-			}
-			JSONClass r = new JSONClass();
-			r["path"] = path;
-			r["width"] = JSONRaw.Num(w);
-			r["height"] = JSONRaw.Num(h);
-			r["bytes"] = JSONRaw.Num(pngBytes);
-			if (base64 != null) {
-				// McpServer turns these two into an MCP image content block.
-				r["image_base64"] = base64;
-				r["image_mime"] = "image/png";
-			} else if (returnImage) {
-				r["note"] = "image too large to inline (" + pngBytes + " bytes); read it from path instead";
-			}
-			return r;
-		}
 
 		// ===================== simulation =====================
 
