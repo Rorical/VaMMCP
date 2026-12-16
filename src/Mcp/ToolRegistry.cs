@@ -22,9 +22,10 @@ namespace VaMMCP.Mcp {
 				.Fn(api.LoadScene));
 			tools.Add(new Tool("new_scene", "Start a new empty scene. Warning: discards the current scene.")
 				.Fn(a => api.NewScene()));
-			tools.Add(new Tool("save_scene", "Save the current scene to Saves/scene.")
+			tools.Add(new Tool("save_scene", "Save a scene and a clean 512x512 JPG thumbnail from the current viewport without opening the photo UI. Returns after writing.")
 				.P("path", "string", "Optional save path (default Saves/scene/VaMMCP_<timestamp>.json)", false)
-				.Fn(api.SaveScene));
+				.P("thumbnail", "boolean", "Default true. Set false to write JSON only, leaving any existing JPG untouched.")
+				.Poller().Fn(api.SaveScene));
 
 			// ---------- atoms ----------
 			tools.Add(new Tool("list_atom_types", "List all atom types VaM can create, grouped by category.")
@@ -225,6 +226,14 @@ namespace VaMMCP.Mcp {
 				.P("action", "string", "Action name from list_storable_params", true)
 				.Fn(api.CallAction));
 
+			// ---------- monitor UI ----------
+			tools.Add(new Tool("get_ui_state", "Read monitor UI visibility, main HUD visibility, world UI activity, scene name and loading state.")
+				.Fn(a => api.GetUIState()));
+			tools.Add(new Tool("set_ui_visibility", "Show or hide VaM's monitor UI using its native controls (desktop U key). Returns get_ui_state. Does not dismiss world menus or dialogs.")
+				.P("visible", "boolean", "Show (true) or hide (false) the monitor UI.", true)
+				.P("hud_visible", "boolean", "When showing the UI, optionally open or close the main HUD. Omit to use VaM's remembered state.", false)
+				.Fn(api.SetUIVisibility));
+
 			// ---------- camera ----------
 			tools.Add(new Tool("get_camera", "Read the monitor camera position, rotation and FOV.")
 				.Fn(a => api.GetCamera()));
@@ -233,12 +242,13 @@ namespace VaMMCP.Mcp {
 				.P("rotation", "array", "[x, y, z] euler angles", false)
 				.P("fov", "number", "Field of view in degrees", false)
 				.Fn(api.SetCamera));
-			tools.Add(new Tool("capture_view", "Render the monitor camera to a PNG file (default Saves/PluginData/vam-mcp/preview.png) and return its path. Set return_image=true to also get the picture back inline, for clients that cannot read the VaM folder themselves.")
+			tools.Add(new Tool("capture_view", "Capture the completed VaM window frame, including GPU skin and clothing, as a PNG file (default Saves/PluginData/vam-mcp/preview.png) and return its path. Set return_image=true to also get the picture back inline, for clients that cannot read the VaM folder themselves.")
 				.P("width", "number", "Image width (default 1280, max 4096)", false)
 				.P("height", "number", "Image height (default 720, max 4096)", false)
 				.P("path", "string", "Optional output path", false)
 				.P("return_image", "boolean", "Return the PNG inline as an MCP image (default false; keep the resolution modest, e.g. 640x360, and note that images above 4 MB stay on disk only)", false)
-				.Fn(api.CaptureView));
+				.P("hide_ui", "boolean", "Temporarily hide the monitor UI and main HUD for this render and restore them afterwards (default false). Does not hide scene objects or third-party overlays.", false)
+				.Poller().Fn(api.CaptureView));
 
 			// ---------- simulation ----------
 			tools.Add(new Tool("set_simulation", "Pause/resume the simulation or set the global time scale.")
