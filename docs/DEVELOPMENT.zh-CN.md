@@ -54,7 +54,8 @@ HTTP 工作线程 (TcpListener @127.0.0.1:9837)
 | 坑 | 说明 / 对策 |
 | --- | --- |
 | net46 程序集无法加载 | VaM 是 .NET 3.5 级别，见上 |
-| 覆盖保存静默失败 | VaM 对插件"覆盖已存在文件"弹确认框，无人点击则**不保存**。`PrepareSavePath` 用 System.IO 先删旧文件再存 |
+| 人物和服装未显示在截图中 | VaM 在 LateUpdate 提交网格。通过 `RunAtFrameEnd` 读取帧缓冲并恢复界面，避免在 Update 中手动调用 Camera.Render。 |
+| 保存场景时进入缩略图拍摄界面 | 使用 `GetSaveJSON` 和场景保存回调。插件先暂存 JPG 和 JSON，再依次替换，写入失败时回滚。预设仍走 `PrepareSavePath`。 |
 | 预设保存不含完整材质参数 | `save_look`/`save_full_preset` 的 skin storable 只存了少量参数（VaM 的 Atom 预设机制如此）。跨场景搬运后需按需用 `set_param` 补设皮肤参数；**场景保存（save_scene）是完整的** |
 | `new_scene` 空场景无灯 | VaM 默认场景靠 `3PointLightSetup`；空场景需要自行加灯，且 `GlobalLighting`（masterIntensity 默认 0.1、环境色默认黑）参数**不随场景保存**，每次加载场景后需重设 |
 | `add_clothing_item` 找不到 DAZRuntimeCreator | 类型是 `MeshVR.DAZRuntimeCreator`（非全局命名空间）；且新建人物后角色异步加载中组件尚未实例化——工具已做轮询等待 |

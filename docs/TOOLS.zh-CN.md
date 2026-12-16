@@ -1,11 +1,11 @@
-# 工具参考（63 个）
+# 工具参考（65 个）
 
 *[English](TOOLS.md)*
 
 所有工具通过 `tools/call` 调用：`{ "name": "...", "arguments": { ... } }`。
 参数标 `*` 为必填、`?` 为可选。`person` 省略时默认使用场景中第一个 Person。数值数组均为 `[x, y, z]`。
 
-`eval_cs` 仅在 `Security.AllowEval=true` 时注册，所以默认安装暴露 62 个工具。
+`eval_cs` 仅在 `Security.AllowEval=true` 时注册，所以默认安装暴露 64 个工具。
 
 ## 状态与会话
 
@@ -19,7 +19,7 @@ VaM 运行时状态：插件版本、VaM 版本、原子/人物数量、端点�
 | `list_scenes` | `search?` | 列出 `Saves/scene` 下的场景 |
 | `load_scene` | `path`*, `merge?` | 加载场景（`merge=true` 合并进当前场景）；支持 .var 包路径（`Package.1:/Saves/scene/x.json`） |
 | `new_scene` | — | 新建空场景（**丢弃当前场景**；空场景无默认灯光，记得打灯/开环境光） |
-| `save_scene` | `path?` | 保存场景（默认 `Saves/scene/VaMMCP_<时间戳>.json`；覆盖已存在文件会自动先删后存） |
+| `save_scene` | `path?`, `thumbnail?` | 默认保存 `Saves/scene/VaMMCP_<时间戳>.json` 和同名 JPG。自动隐藏桌面界面，将当前窗口画面居中裁成 512×512 缩略图。返回 `saved` 和 `thumbnail` 路径。指定 `thumbnail=false` 仅写 JSON，保留已有 JPG，此时 `thumbnail` 返回 null。路径须相对于 VaM 根目录，位于 `Saves/scene/` 下。 |
 
 ## Atom
 
@@ -109,9 +109,15 @@ VaM 运行时状态：插件版本、VaM 版本、原子/人物数量、端点�
 
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
+| `get_ui_state` | — | 读取桌面界面是否可用、是否显示、主控制面板（HUD）是否打开、世界菜单状态、加载状态和场景名 |
+| `set_ui_visibility` | `visible`*, `hud_visible?` | `visible=false` 隐藏桌面界面，`true` 恢复。显示时可指定是否打开主控制面板，省略则沿用 VaM 记住的状态。重复调用不会反向切换，也不会关闭世界菜单或确认框 |
 | `get_camera` | — | 监视器相机位置/旋转/FOV |
 | `set_camera` | `position?`, `rotation?`, `fov?` | 移动相机 |
-| `capture_view` | `width?`, `height?`, `path?`, `return_image?` | 渲染截图（默认 `Saves/PluginData/vam-mcp/preview.png`）。`return_image=true` 时同时以 MCP image 块返回 PNG，读不到 VaM 目录的客户端也能"看"到——分辨率别开太大（如 640×360），超过 4 MB 只落盘不内联 |
+| `capture_view` | `width?`, `height?`, `path?`, `return_image?`, `hide_ui?` | 渲染截图（默认 `Saves/PluginData/vam-mcp/preview.png`）。`return_image=true` 时同时以 MCP image 块返回 PNG，读不到 VaM 目录的客户端也能"看"到——分辨率别开太大（如 640×360），超过 4 MB 只落盘不内联 |
+
+`capture_view` 读取 VaM 窗口完成渲染的那一帧，包括人物和服装。返回 `source_width`、`source_height` 和输出尺寸。默认输出 1280×720，按比例缩放，长宽比不同时补黑边。放大输出不会增加原始细节。
+
+`hide_ui=true` 临时隐藏桌面界面并恢复，默认值为 `false`。自动缩略图始终采用隐藏模式。世界菜单开启、面板脱离桌面或场景加载中时，干净截图会返回错误。第三方叠层仍可能出现。最小化窗口时请先还原。可用 `get_ui_state` 的 `select_mode` 确认拍摄模式已关闭。
 
 ## 模拟
 

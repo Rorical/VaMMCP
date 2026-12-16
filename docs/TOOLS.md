@@ -1,4 +1,4 @@
-# Tool reference (63 tools)
+# Tool reference (65 tools)
 
 *[中文版](TOOLS.zh-CN.md)*
 
@@ -6,7 +6,7 @@ Every tool is invoked through `tools/call`: `{ "name": "...", "arguments": { ...
 A `*` marks a required argument, `?` an optional one. When `person` is omitted the first Person
 in the scene is used. Vectors are `[x, y, z]`.
 
-`eval_cs` is only registered when `Security.AllowEval=true`, so a default install exposes 62 tools.
+`eval_cs` is only registered when `Security.AllowEval=true`, so a default install exposes 64 tools.
 
 ## Status
 
@@ -20,7 +20,7 @@ VaM runtime status: plugin version, VaM version, atom/person counts, endpoint, e
 | `list_scenes` | `search?` | Scenes under `Saves/scene` |
 | `load_scene` | `path`*, `merge?` | Load a scene (`merge=true` merges into the current one); .var paths work (`Package.1:/Saves/scene/x.json`) |
 | `new_scene` | — | New empty scene (**discards the current one**; an empty scene has no lights — add one or raise ambient light) |
-| `save_scene` | `path?` | Save the scene (default `Saves/scene/VaMMCP_<timestamp>.json`; an existing file is removed first so the save is not swallowed by VaM's confirm dialog) |
+| `save_scene` | `path?`, `thumbnail?` | Save to a path under `Saves/scene/` (default `Saves/scene/VaMMCP_<timestamp>.json`). The matching 512×512 JPG uses a center crop of the clean viewport. Returns `saved` and `thumbnail` paths after writing. Pass `thumbnail=false` for JSON only. The icon stays untouched and `thumbnail` is null. |
 
 ## Atom
 
@@ -111,9 +111,15 @@ VaM runtime status: plugin version, VaM version, atom/person counts, endpoint, e
 
 | Tool | Arguments | Notes |
 | --- | --- | --- |
+| `get_ui_state` | — | Read monitor UI availability and visibility, main HUD visibility, world UI activity, loading state and scene name |
+| `set_ui_visibility` | `visible`*, `hud_visible?` | Hide or show the monitor UI without changing camera pose. When showing, optionally open or close the main HUD. VaM remembers the prior HUD state by default. Repeating a request is safe. World menus and dialogs stay open |
 | `get_camera` | — | Monitor camera position / rotation / FOV |
 | `set_camera` | `position?`, `rotation?`, `fov?` | Move the camera |
-| `capture_view` | `width?`, `height?`, `path?`, `return_image?` | Render a screenshot (default `Saves/PluginData/vam-mcp/preview.png`). With `return_image=true` the PNG also comes back as an MCP image block, so clients that cannot read the VaM folder can still see it — keep the resolution modest (e.g. 640×360); anything above 4 MB stays on disk only |
+| `capture_view` | `width?`, `height?`, `path?`, `return_image?`, `hide_ui?` | Render a screenshot (default `Saves/PluginData/vam-mcp/preview.png`). With `return_image=true` the PNG also comes back as an MCP image block, so clients that cannot read the VaM folder can still see it — keep the resolution modest (e.g. 640×360); anything above 4 MB stays on disk only |
+
+`capture_view` reads the completed VaM window frame, including skin and clothing. The result reports `source_width` and `source_height` alongside the output size. PNGs fit the full frame inside the requested dimensions (default 1280×720) with black padding for aspect mismatches. Upscaling adds no detail.
+
+`hide_ui=true` temporarily hides and restores the desktop UI. The default is `false`. Scene thumbnails always use clean mode. Clean captures fail during loading, with the world menu open or a detached HUD. Third-party overlays can still appear. Restore minimized windows before capture. Use `get_ui_state` to check `select_mode`.
 
 ## Simulation
 
