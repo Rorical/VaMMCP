@@ -46,6 +46,7 @@ namespace VaMMCP {
 		}
 
 		private void OnDestroy() {
+			if (dispatcher != null) dispatcher.CancelFrame();
 			if (httpServer != null) {
 				try {
 					httpServer.Stop();
